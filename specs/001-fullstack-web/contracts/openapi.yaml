@@ -1,0 +1,637 @@
+openapi: 3.0.3
+info:
+  title: Todo API
+  description: REST API for multi-user todo management with JWT authentication
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: https://todo-api-production.example.com
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: User registration and login operations
+  - name: Todos
+    description: Todo CRUD operations
+
+paths:
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new user
+      description: Create a new user account with email and password
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRegister'
+            examples:
+              basic:
+                summary: Basic registration
+                value:
+                  email: "newuser@example.com"
+                  password: "securePass123"
+                  name: "New User"
+      responses:
+        '201':
+          description: User successfully created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: "Password must be at least 8 characters"
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: EMAIL_EXISTS
+                  message: "A user with this email already exists"
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login and receive JWT token
+      description: Authenticate with email/password and receive access token
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserLogin'
+            example:
+              email: "test@example.com"
+              password: "securePass123"
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: "Invalid email or password"
+
+  /api/users/{user_id}/todos:
+    get:
+      tags:
+        - Todos
+      summary: List all todos for a user
+      description: Retrieve a paginated list of todos for the specified user
+      operationId: listTodos
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: User ID (must match authenticated user)
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+          description: Number of todos to return
+          example: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+          description: Number of todos to skip
+          example: 0
+      responses:
+        '200':
+          description: List of todos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoListResponse'
+        '401':
+          description: Unauthorized (invalid or missing token)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (trying to access another user's todos)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+        - Todos
+      summary: Create a new todo
+      description: Create a new todo item for the specified user
+      operationId: createTodo
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: User ID (must match authenticated user)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TodoCreate'
+            examples:
+              with_description:
+                summary: Todo with description
+                value:
+                  title: "Buy groceries"
+                  description: "Milk, eggs, bread, and butter"
+              title_only:
+                summary: Todo with title only
+                value:
+                  title: "Call mom"
+      responses:
+        '201':
+          description: Todo created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoItem'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/users/{user_id}/todos/{todo_id}:
+    get:
+      tags:
+        - Todos
+      summary: Get a single todo
+      description: Retrieve details of a specific todo item
+      operationId: getTodo
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Todo item ID
+      responses:
+        '200':
+          description: Todo details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoItem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (todo belongs to another user)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags:
+        - Todos
+      summary: Update a todo
+      description: Update title and/or description of a todo item
+      operationId: updateTodo
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TodoUpdate'
+            examples:
+              update_title:
+                summary: Update title only
+                value:
+                  title: "Buy groceries (updated)"
+              update_description:
+                summary: Update description only
+                value:
+                  description: "Milk, eggs, bread, butter, and cheese"
+              update_both:
+                summary: Update both title and description
+                value:
+                  title: "Buy groceries"
+                  description: "Milk, eggs, bread, butter, and cheese"
+      responses:
+        '200':
+          description: Todo updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoItem'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+        - Todos
+      summary: Delete a todo
+      description: Permanently delete a todo item
+      operationId: deleteTodo
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Todo deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Todo deleted successfully"
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/users/{user_id}/todos/{todo_id}/toggle:
+    patch:
+      tags:
+        - Todos
+      summary: Toggle todo completion status
+      description: Toggle the is_completed status of a todo item
+      operationId: toggleTodo
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Todo status toggled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoItem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /auth/login endpoint
+
+  schemas:
+    UserRegister:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          description: User email address (must be unique)
+          example: "newuser@example.com"
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 100
+          description: User password (min 8 characters)
+          example: "securePass123"
+        name:
+          type: string
+          maxLength: 100
+          description: Optional display name
+          example: "John Doe"
+
+    UserLogin:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          description: User email address
+          example: "test@example.com"
+        password:
+          type: string
+          format: password
+          description: User password
+          example: "securePass123"
+
+    UserPublic:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique user identifier
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        email:
+          type: string
+          format: email
+          description: User email address
+          example: "test@example.com"
+        name:
+          type: string
+          nullable: true
+          description: User display name (optional)
+          example: "John Doe"
+        created_at:
+          type: string
+          format: date-time
+          description: Account creation timestamp
+          example: "2025-02-09T12:00:00Z"
+
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: JWT access token (valid for 24 hours)
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        token_type:
+          type: string
+          enum: [bearer]
+          description: Token type (always "bearer")
+          example: "bearer"
+        user:
+          $ref: '#/components/schemas/UserPublic'
+
+    TodoCreate:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Todo title (required, non-empty)
+          example: "Buy groceries"
+        description:
+          type: string
+          nullable: true
+          description: Optional detailed description
+          example: "Milk, eggs, bread, and butter"
+
+    TodoUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: New todo title (optional)
+          example: "Buy groceries (updated)"
+        description:
+          type: string
+          nullable: true
+          description: New description (optional)
+          example: "Updated shopping list"
+
+    TodoItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique todo identifier
+          example: "987fcdeb-51a2-43f1-a456-426614174000"
+        user_id:
+          type: string
+          format: uuid
+          description: Owner user ID
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        title:
+          type: string
+          description: Todo title
+          example: "Buy groceries"
+        description:
+          type: string
+          nullable: true
+          description: Todo description
+          example: "Milk, eggs, bread, and butter"
+        is_completed:
+          type: boolean
+          description: Completion status
+          example: false
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp
+          example: "2025-02-09T12:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update timestamp
+          example: "2025-02-09T12:30:00Z"
+
+    TodoListResponse:
+      type: object
+      properties:
+        todos:
+          type: array
+          items:
+            $ref: '#/components/schemas/TodoItem'
+          description: List of todo items
+        pagination:
+          type: object
+          properties:
+            limit:
+              type: integer
+              description: Number of todos returned
+              example: 20
+            offset:
+              type: integer
+              description: Number of todos skipped
+              example: 0
+            total:
+              type: integer
+              description: Total number of todos for user
+              example: 45
+            has_more:
+              type: boolean
+              description: Whether more todos exist beyond current page
+              example: true
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              description: Human-readable error message
+              example: "Title cannot be empty"
+            details:
+              type: object
+              nullable: true
+              description: Additional error details (optional)
+              additionalProperties: true
+              example:
+                field: title
+                constraint: min_length

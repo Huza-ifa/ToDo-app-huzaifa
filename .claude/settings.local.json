@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(if not exist \"d:\\\\to-do-app\\\\history\\\\prompts\\\\constitution\" mkdir \"d:\\\\to-do-app\\\\history\\\\prompts\\\\constitution\")",
+      "Bash(git fetch:*)",
+      "Bash(ls:*)",
+      "Bash(powershell.exe:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(npm install:*)",
+      "Bash(npm run build:*)",
+      "Bash(node dist/index.js:*)",
+      "Bash(python:*)",
+      "Bash(echo:*)"
+    ]
+  }
+}

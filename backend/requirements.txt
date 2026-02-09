@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+sqlmodel
+psycopg2-binary
+python-jose[cryptography]
+python-dotenv
+openai
+pydantic-settings
+bcrypt==3.2.0
+passlib
+python-multipart
+pytest
+httpx
